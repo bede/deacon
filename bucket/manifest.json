@@ -57,10 +57,16 @@
     "panmouse-1.k31w15": {
       "k": 31,
       "w": 15,
+      "default_asset": "panmouse-1.k31w15.idx",
       "assets": {
         "panmouse-1.k31w15.idx": {
           "size_bytes": 4408334931,
           "sha256": "cc77405d51067892a602deba4e6ef29e8d1b8c9ad44e3c933b82686cc258e316"
+        },
+        "panmouse-1.k31w15.pidx": {
+          "size_bytes": 2479882283,
+          "sha256": "adb36bbe6fbc2f850ed226731cf9e4460e1ec4af04463e0721b98bfd74b97a4d",
+          "opts": { "fingerprint_bits": 32 }
         }
       }
     },

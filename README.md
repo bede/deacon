@@ -15,10 +15,12 @@ Default parameters are carefully chosen but easily changed. Classification sensi
 
 Benchmarks for panhuman host depletion of complex microbial metagenomes are described in a [preprint](https://www.biorxiv.org/content/10.1101/2025.06.09.658732v1). Deacon with the `panhuman-1` (*k*=31, w=15) index exhibited the highest balanced accuracy for both long and short simulated reads. Deacon was less specific only than Hostile for short reads.
 
-## Use cases
+## Applications
 
-- Depletion of human or other host genome sequences in FASTQ reads or streams.
-- Ultrafast binary classification of genes, genomes or pangenomes in terabase genome catalogues like [AllTheBacteria](https://allthebacteria.org/) without tedious pre-indexing.
+- Depletion of human (or other host genomes) in FASTQ reads or streams
+- Ultrafast binary extraction of genes, genomes or pangenomes from terabase genome catalogues like [AllTheBacteria](https://allthebacteria.org/) without tedious pre-indexing
+- Wastewater surveillance
+- Biosecurity
 
 ## Install
 
@@ -75,27 +77,27 @@ deacon filter amr-genes.idx AllTheBacteria.fa.zst > hits.fa
 ```
 
 > [!TIP]
-> If searching large sequence collections, consider encoding them as Binseq cbq for dramatically improved search throughput with Deacon
+> If filtering a large sequence collection repeatedly, consider encoding it as Binseq CBQ/CBA for dramatically improved search throughput. Since `0.20.0`, Deacon can do this itself with `deacon filter -d - seqs.fa -o seqs.cba`.
 
 ## Prebuilt indexes
 
 Prebuilt pangenome indexes can be downloaded using the links below or  `deacon index fetch <name>`.  These may alternatively be reproduced using workflows in [deacon-indexes](https://github.com/bede/deacon-indexes).
 
 ```bash
-deacon index list                         # List indexes and aliases
-deacon index fetch                        # Catalog default
-deacon index fetch panhuman-1.k31w15.idx  # Exact index
-deacon index fetch panhuman-1.k31w15.pidx # Binary fuse index
+deacon index list                          # List indexes and aliases
+deacon index fetch                         # Fetch default index
+deacon index fetch panhuman-1.k31w15.idx   # Default index
+deacon index fetch panhuman-1.k31w15.pidx  # Probabilistic index (negligible 2^-32 FPR)
 ```
 
 When a fetched index already exists in the output directory (default `./`), download will be skipped and the checksum verified, unless `--force`d.
 
-To use a custom index catalogue, set `DEACON_REPOSITORY_URL` to the HTTPS URL of a custom [`manifest.json`](https://objectstorage.uk-london-1.oraclecloud.com/n/lrbvkel2wjot/b/human-genome-bucket/o/deacon/3/manifest.json) that you need to make.
+To use a custom index catalogue, set `DEACON_REPOSITORY_URL` to the URL of your customised [`manifest.json`](https://objectstorage.uk-london-1.oraclecloud.com/n/lrbvkel2wjot/b/human-genome-bucket/o/deacon/3/manifest.json).
 
-|                          Name & URL                          |                         Composition                          | Minimizers  | Subtracted minimizers | Size  | Date    |
-| :----------------------------------------------------------: | :----------------------------------------------------------: | ----------- | --------------------- | ----- | ------- |
-| **`panhuman-1` (*k*=31, *w*=15)** [S3](https://objectstorage.uk-london-1.oraclecloud.com/n/lrbvkel2wjot/b/human-genome-bucket/o/deacon/3/panhuman-1.k31w15.idx), [Zenodo](https://zenodo.org/records/17288185) | [HPRC Year 1](https://github.com/human-pangenomics/HPP_Year1_Assemblies/blob/main/assembly_index/Year1_assemblies_v2_genbank.index) ∪ [`CHM13v2.0`](https://www.ncbi.nlm.nih.gov/assembly/11828891) ∪ [`GRCh38.p14`](https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000001405.40) - bacteria (FDA-ARGOS) - viruses (RefSeq) | 409,907,949 | 20,671 (**0.0050%**)  | 3.3GB | 2025-04 |
-| **`panmouse-1` (*k*=31, *w*=15)** [S3](https://objectstorage.uk-london-1.oraclecloud.com/n/lrbvkel2wjot/b/human-genome-bucket/o/deacon/3/panmouse-1.k31w15.idx), [Zenodo](https://zenodo.org/records/17699167) | [`GRCm39`](https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000001635.27) ∪ [`PRJEB47108`](https://www.ebi.ac.uk/ena/browser/view/PRJEB47108?show=sequences) - bacteria (FDA-ARGOS) - viruses (RefSeq) | 551,041,865 | 9,866 (**0.0018%**)   | 4.4GB | 2025-11 |
+| Name | Composition | Minimizers | Subtracted minimizers | Size | URLs |
+| --- | --- | ---: | ---: | --- | --- |
+| **`panhuman-1` (*k*=31, *w*=15)** | [HPRC Year 1](https://github.com/human-pangenomics/HPP_Year1_Assemblies/blob/main/assembly_index/Year1_assemblies_v2_genbank.index) ∪ [`CHM13v2.0`](https://www.ncbi.nlm.nih.gov/assembly/11828891) ∪ [`GRCh38.p14`](https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000001405.40) - bacteria (FDA-ARGOS) - viruses (RefSeq) | 409,907,949 | 20,671 (**0.0050%**) | 3.3G (1.8G pidx) | [idx](https://objectstorage.uk-london-1.oraclecloud.com/n/lrbvkel2wjot/b/human-genome-bucket/o/deacon/3/panhuman-1.k31w15.idx), [pidx](https://objectstorage.uk-london-1.oraclecloud.com/n/lrbvkel2wjot/b/human-genome-bucket/o/deacon/3/panhuman-1.k31w15.pidx), [Zenodo](https://zenodo.org/records/17288185) |
+| **`panmouse-1` (*k*=31, *w*=15)** | [`GRCm39`](https://www.ncbi.nlm.nih.gov/datasets/genome/GCF_000001635.27) ∪ [`PRJEB47108`](https://www.ebi.ac.uk/ena/browser/view/PRJEB47108?show=sequences) - bacteria (FDA-ARGOS) - viruses (RefSeq) | 551,041,865 | 9,866 (**0.0018%**) | 4.4G (2.5G pidx) | [idx](https://objectstorage.uk-london-1.oraclecloud.com/n/lrbvkel2wjot/b/human-genome-bucket/o/deacon/3/panmouse-1.k31w15.idx), [pidx](https://objectstorage.uk-london-1.oraclecloud.com/n/lrbvkel2wjot/b/human-genome-bucket/o/deacon/3/panmouse-1.k31w15.pidx), [Zenodo](https://zenodo.org/records/17699167) |
 
 > [!NOTE]
 >
