@@ -42,6 +42,7 @@ fn shared_workers_score_distinct_hits_for_both_widths() {
             assert_eq!(score.keep, fast.keep);
             assert_eq!(score, diagnostics.score);
             assert_eq!(score.hit_count, diagnostics.hit_kmers.len());
+            assert_eq!(diagnostics.hit_kdust.len(), diagnostics.hit_kmers.len());
             let inverse = deplete.score_read(read);
             assert_eq!(score.is_match, inverse.is_match);
             assert_ne!(score.keep, inverse.keep);

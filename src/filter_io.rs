@@ -1213,14 +1213,21 @@ impl FilterProcessor {
         let score = diagnostics.score;
         let is_match = score.is_match;
         self.debug_buf.extend_from_slice(split_record_id(id).0);
-        writeln!(
+        write!(
             self.debug_buf,
-            "\t{len}\t{}\t{}\t{is_match}\t{}\t{}",
+            "\t{len}\t{}\t{}\t{is_match}\t{}\t{}\t",
             score.hit_count,
             score.minimizer_count,
             score.keep,
             diagnostics.hit_kmers.join(",")
         )?;
+        for (i, kdust) in diagnostics.hit_kdust.iter().enumerate() {
+            if i > 0 {
+                self.debug_buf.push(b',');
+            }
+            write!(self.debug_buf, "{kdust:.4}")?;
+        }
+        self.debug_buf.push(b'\n');
         Ok(())
     }
 
@@ -1511,7 +1518,10 @@ pub fn filter_files(
         .as_ref()
         .map(|path| -> Result<DebugWriter> {
             let mut writer = get_writer(Some(path), config.compression_level, 1)?;
-            writeln!(writer, "id\tlen\thits\tminimizers\tmatch\tkeep\thit_kmers")?;
+            writeln!(
+                writer,
+                "id\tlen\thits\tminimizers\tmatch\tkeep\thits_kmer\thits_kdust"
+            )?;
             Ok(Arc::new(Mutex::new(writer)))
         })
         .transpose()?;

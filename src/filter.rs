@@ -1,5 +1,5 @@
 use crate::index::{IndexStorage, RapidHashSet};
-use crate::minimizers::{decode_u64, decode_u128};
+use crate::minimizers::{calculate_kdust, decode_u64, decode_u128};
 use crate::{Index, MinimizerVec, Minimizers, validate_unit_interval};
 use std::sync::Arc;
 
@@ -52,10 +52,27 @@ pub struct FilterDecision {
 }
 
 /// Exact score and decoded canonical hits. Fuse hits may include false positives.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct FilterDiagnostics {
     pub score: FilterScore,
     pub hit_kmers: Vec<String>,
+    /// kdust complexity of each hit, in `hit_kmers` order
+    pub hit_kdust: Vec<f32>,
+}
+
+/// Extra hit info in debug path only
+#[derive(Default)]
+struct HitDiagnostics {
+    kmers: Vec<String>,
+    kdust: Vec<f32>,
+}
+
+impl HitDiagnostics {
+    #[inline]
+    fn push(&mut self, kmer: String, kdust: f32) {
+        self.kmers.push(kmer);
+        self.kdust.push(kdust);
+    }
 }
 
 /// Reused per record for hit dedup, then for `count_distinct_minimizers`
@@ -210,10 +227,11 @@ impl FilterKernel {
     }
 
     fn diagnostics(&mut self, seqs: &[&[u8]]) -> FilterDiagnostics {
-        let (decision, hit_kmers) = self.classify_seqs::<true, true>(seqs);
+        let (decision, hits) = self.classify_seqs::<true, true>(seqs);
         FilterDiagnostics {
             score: Self::score(decision),
-            hit_kmers,
+            hit_kmers: hits.kmers,
+            hit_kdust: hits.kdust,
         }
     }
 
@@ -230,10 +248,10 @@ impl FilterKernel {
     fn classify_seqs<const EXACT: bool, const HIT_KMERS: bool>(
         &mut self,
         seqs: &[&[u8]],
-    ) -> (FilterDecision, Vec<String>) {
+    ) -> (FilterDecision, HitDiagnostics) {
         self.seen_minimizers.clear();
         self.minimizers.clear();
-        let mut hit_kmers = Vec::new();
+        let mut hits = HitDiagnostics::default();
 
         // Pool mates first: a per-mate `stop_at` would understate the denominator
         for &seq in seqs {
@@ -249,7 +267,7 @@ impl FilterKernel {
         } else {
             self.required_hits(positional_minimizer_count)
         };
-        let hit_count_lower_bound = self.count_hits_until::<HIT_KMERS>(stop_at, &mut hit_kmers);
+        let hit_count_lower_bound = self.count_hits_until::<HIT_KMERS>(stop_at, &mut hits);
 
         // Avoid costly distinct counting where possible
         let minimizer_count_upper_bound = if EXACT
@@ -270,7 +288,7 @@ impl FilterKernel {
                 hit_count_lower_bound,
                 minimizer_count_upper_bound,
             },
-            hit_kmers,
+            hits,
         )
     }
 
@@ -301,7 +319,7 @@ impl FilterKernel {
     fn count_hits_until<const HIT_KMERS: bool>(
         &mut self,
         stop_at: usize,
-        hit_kmers: &mut Vec<String>,
+        hits: &mut HitDiagnostics,
     ) -> usize {
         let mut distinct_hits = 0;
         let kmer_length = self.minimizers.kmer_length();
@@ -315,9 +333,10 @@ impl FilterKernel {
                     if set.contains(&minimizer) && seen.insert(minimizer) {
                         distinct_hits += 1;
                         if HIT_KMERS {
-                            hit_kmers.push(
+                            hits.push(
                                 String::from_utf8_lossy(&decode_u64(minimizer, kmer_length))
                                     .to_string(),
+                                calculate_kdust(minimizer as u128, kmer_length),
                             );
                         }
                         if distinct_hits >= stop_at {
@@ -331,9 +350,10 @@ impl FilterKernel {
                     if filter.contains(minimizer) && seen.insert(minimizer) {
                         distinct_hits += 1;
                         if HIT_KMERS {
-                            hit_kmers.push(
+                            hits.push(
                                 String::from_utf8_lossy(&decode_u64(minimizer, kmer_length))
                                     .to_string(),
+                                calculate_kdust(minimizer as u128, kmer_length),
                             );
                         }
                         if distinct_hits >= stop_at {
@@ -347,9 +367,10 @@ impl FilterKernel {
                     if set.contains(&minimizer) && seen.insert(minimizer) {
                         distinct_hits += 1;
                         if HIT_KMERS {
-                            hit_kmers.push(
+                            hits.push(
                                 String::from_utf8_lossy(&decode_u128(minimizer, kmer_length))
                                     .to_string(),
+                                calculate_kdust(minimizer, kmer_length),
                             );
                         }
                         if distinct_hits >= stop_at {

@@ -256,17 +256,24 @@ fn test_filter_debug_tsv() {
                 "minimizers",
                 "match",
                 "keep",
-                "hit_kmers"
+                "hits_kmer",
+                "hits_kdust"
             ]
         );
         assert_eq!(rows.len(), 3);
         assert_eq!(rows[1][..2], ["hit", "60"]);
         assert_eq!(rows[1][4..6], ["true", keep]);
-        assert!(rows[1][2].parse::<usize>().unwrap() > 0);
+        let hits = rows[1][2].parse::<usize>().unwrap();
+        assert!(hits > 0);
+        // One kdust value per hit k-mer, each in [0, 1]
+        let kdust: Vec<f32> = rows[1][7].split(',').map(|v| v.parse().unwrap()).collect();
+        assert_eq!(rows[1][6].split(',').count(), hits);
+        assert_eq!(kdust.len(), hits);
+        assert!(kdust.iter().all(|v| (0.0..=1.0).contains(v)));
         let miss_keep = if deplete { "true" } else { "false" };
         assert_eq!(
             rows[2],
-            ["miss", "60", "0", rows[2][3], "false", miss_keep, ""]
+            ["miss", "60", "0", rows[2][3], "false", miss_keep, "", ""]
         );
     }
 }

@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 ### Added
 
 - `deacon index list` shows all available remote index names, aliases etc. including compact `.pidx` variants.
+- `deacon filter --debug` reports per-hit kdust complexity.
 
 ### Changed
 
