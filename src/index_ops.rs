@@ -1121,3 +1121,148 @@ pub fn intersect(inputs: &[PathBuf], output: Option<&Path>) -> Result<()> {
 
     Ok(())
 }
+
+const KDUST_BINS: usize = 100;
+
+/// Bin index for a kdust score: 0.01-wide bins, with 1.0 in the last bin
+#[inline]
+fn kdust_bin(score: f32) -> usize {
+    ((score * KDUST_BINS as f32) as usize).min(KDUST_BINS - 1)
+}
+
+/// Either tallies kdust into 0.01-wide bins or, with `raw`, writes one line per
+/// minimizer (id, k-mer, kdust). Raw batches are flushed under a lock, so a single
+/// thread keeps input order.
+#[derive(Clone)]
+struct KdustProcessor {
+    minimizers: Minimizers,
+    raw: bool,
+    buf: Vec<u8>,
+    bins: [u64; KDUST_BINS],
+    writer: Arc<Mutex<Box<dyn Write + Send>>>,
+    global_bins: Arc<Mutex<[u64; KDUST_BINS]>>,
+}
+
+impl KdustProcessor {
+    #[inline]
+    fn add(&mut self, id: &[u8], kmer: impl FnOnce() -> Vec<u8>, score: f32) {
+        if self.raw {
+            self.buf.extend_from_slice(id);
+            self.buf.push(b'\t');
+            self.buf.extend_from_slice(&kmer());
+            let _ = writeln!(self.buf, "\t{score:.4}");
+        } else {
+            self.bins[kdust_bin(score)] += 1;
+        }
+    }
+}
+
+impl<Rf: Record> ParallelProcessor<Rf> for KdustProcessor {
+    fn process_record(&mut self, record: Rf) -> paraseq::Result<()> {
+        let id = record.id();
+        let id = id.split(|b| b.is_ascii_whitespace()).next().unwrap_or(id);
+        let k = self.minimizers.kmer_length();
+        let seq = record.seq();
+        // Take the values out so `self` can be borrowed mutably while iterating
+        let values = self.minimizers.compute(&seq).clone();
+        match values {
+            crate::MinimizerVec::U64(v) => {
+                for m in v {
+                    let score = crate::minimizers::calculate_kdust(m as u128, k);
+                    self.add(id, || crate::minimizers::decode_u64(m, k), score);
+                }
+            }
+            crate::MinimizerVec::U128(v) => {
+                for m in v {
+                    let score = crate::minimizers::calculate_kdust(m, k);
+                    self.add(id, || crate::minimizers::decode_u128(m, k), score);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn on_batch_complete(&mut self) -> paraseq::Result<()> {
+        if self.raw {
+            self.writer.lock().write_all(&self.buf)?;
+            self.buf.clear();
+        } else {
+            let mut global = self.global_bins.lock();
+            for (g, l) in global.iter_mut().zip(self.bins.iter_mut()) {
+                *g += std::mem::take(l);
+            }
+        }
+        Ok(())
+    }
+}
+
+/// Stream FASTX records and write the kdust complexity of their minimizers as TSV.
+/// By default a histogram (`bin_start`, `bin_end`, `count`) over 0.01-wide bins, the
+/// last including 1.0. With `raw`, one row per minimizer (`id`, `kmer`, `kdust`).
+/// Single-threaded, so raw output follows input order.
+pub fn kdust(
+    input: &Path,
+    kmer_length: u8,
+    window_size: u8,
+    raw: bool,
+    output: Option<&Path>,
+) -> Result<()> {
+    let start_time = Instant::now();
+    info!("Deacon v{}; mode: kdust", env!("CARGO_PKG_VERSION"));
+    let minimizers = Minimizers::new(kmer_length, window_size)?;
+
+    if input.as_os_str() != "-" && !is_special_input_path(input) && !input.exists() {
+        anyhow::bail!("Input file does not exist: {}", input.display());
+    }
+    let reader = reader_with_inferred_batch_size(input)?;
+
+    let sink: Box<dyn Write + Send> = match output.filter(|p| p.as_os_str() != "-") {
+        Some(path) => Box::new(BufWriter::new(File::create(path).with_context(|| {
+            format!("Failed to create output file: {}", path.display())
+        })?)),
+        None => Box::new(BufWriter::new(io::stdout())),
+    };
+    let writer = Arc::new(Mutex::new(sink));
+    let global_bins = Arc::new(Mutex::new([0u64; KDUST_BINS]));
+    let mut processor = KdustProcessor {
+        minimizers,
+        raw,
+        buf: Vec::new(),
+        bins: [0; KDUST_BINS],
+        writer: writer.clone(),
+        global_bins: global_bins.clone(),
+    };
+    if raw {
+        writer.lock().write_all(b"id\tkmer\tkdust\n")?;
+    }
+    reader.process_parallel(&mut processor, 1)?;
+
+    let mut out = writer.lock();
+    if !raw {
+        writeln!(out, "bin_start\tbin_end\tcount")?;
+        for (i, count) in global_bins.lock().iter().enumerate() {
+            writeln!(
+                out,
+                "{:.2}\t{:.2}\t{count}",
+                i as f32 / KDUST_BINS as f32,
+                (i + 1) as f32 / KDUST_BINS as f32
+            )?;
+        }
+    }
+    out.flush()?;
+
+    info!("Completed kdust in {:.2?}", start_time.elapsed());
+    Ok(())
+}
+
+#[cfg(test)]
+mod kdust_bin_tests {
+    use super::*;
+
+    #[test]
+    fn kdust_bins_cover_zero_to_one_inclusive() {
+        assert_eq!(kdust_bin(0.0), 0);
+        assert_eq!(kdust_bin(0.995), 99);
+        assert_eq!(kdust_bin(1.0), KDUST_BINS - 1);
+    }
+}

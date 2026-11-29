@@ -5,7 +5,7 @@ use clap::{Args, Parser, Subcommand};
 use deacon::{
     BuildConfig, ComplexityAlgorithm, DEFAULT_CBQ_BLOCK_SIZE_MIB, DEFAULT_KMER_LENGTH,
     DEFAULT_WINDOW_SIZE, FilterConfig, FilterParams, filter_files, index_build, index_diff,
-    index_dump, index_filter, index_freeze, index_info, index_intersect, index_union,
+    index_dump, index_filter, index_freeze, index_info, index_intersect, index_union, kdust_stream,
     load_filter_index,
 };
 #[cfg(feature = "fetch")]
@@ -40,6 +40,8 @@ enum Command {
     },
     /// Retain or deplete sequence records with sufficient minimizer hits to the index
     Filter(FilterArgs),
+    /// Stream FASTX and print a histogram of minimizer kdust complexity (TSV)
+    Kdust(KdustArgs),
     /// Start/stop a server process for reduced latency filtering
     Server {
         #[command(subcommand)]
@@ -303,6 +305,29 @@ impl FilterArgs {
 }
 
 #[derive(Args, Serialize, Deserialize)]
+struct KdustArgs {
+    /// FASTX input path (- for stdin)
+    #[arg(default_value = "-")]
+    input: PathBuf,
+
+    /// K-mer length (k+w-1 must be <= 96 and odd)
+    #[arg(short = 'k', default_value_t = DEFAULT_KMER_LENGTH)]
+    kmer_length: u8,
+
+    /// Minimizer window size (w=1 uses every k-mer)
+    #[arg(short = 'w', default_value_t = DEFAULT_WINDOW_SIZE)]
+    window_size: u8,
+
+    /// Print every minimizer (id, k-mer, kdust) instead of a histogram
+    #[arg(long = "raw")]
+    raw: bool,
+
+    /// Path to output file (stdout if not specified)
+    #[arg(short = 'o', long = "output")]
+    output: Option<PathBuf>,
+}
+
+#[derive(Args, Serialize, Deserialize)]
 struct BuildArgs {
     /// FASTX/CBQ input path (- for stdin)
     input: PathBuf,
@@ -476,6 +501,16 @@ fn process_command(command: Command, quiet: bool) -> Result<(), anyhow::Error> {
                     .context("Failed to run index freeze command")?;
             }
         },
+        Command::Kdust(args) => {
+            kdust_stream(
+                &args.input,
+                args.kmer_length,
+                args.window_size,
+                args.raw,
+                args.output.as_deref(),
+            )
+            .context("Failed to run kdust command")?;
+        }
         Command::Filter(args) => {
             filter(&args, quiet).context("Failed to run filter command")?;
         }

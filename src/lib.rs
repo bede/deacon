@@ -34,7 +34,7 @@ pub use index_format::{load_index, load_index_from_path, write_index, write_inde
 pub use index_ops::{
     BuildConfig, build as index_build, diff as index_diff, dump as index_dump,
     filter as index_filter, freeze as index_freeze, info as index_info,
-    intersect as index_intersect, union as index_union,
+    intersect as index_intersect, kdust as kdust_stream, union as index_union,
 };
 pub use minimizers::{
     ComplexityAlgorithm, DEFAULT_KMER_LENGTH, DEFAULT_WINDOW_SIZE, MinimizerVec, Minimizers,

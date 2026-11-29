@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 
 - `deacon index list` shows all available remote index names, aliases etc. including compact `.pidx` variants.
 - `deacon filter --debug` reports per-hit kdust complexity.
+- `deacon kdust` streams FASTX (file or stdin) and prints a histogram of minimizer kdust complexity in 0.01-wide bins (the last including 1.0), for chosen `-k` and `-w`. `--raw` prints every minimizer instead.
 
 ### Changed
 
