@@ -2,7 +2,7 @@
 
 use crate::dedup_vec::DedupVec;
 use crate::filter_io::{
-    create_paraseq_reader, is_empty_input_error, is_special_input_path, open_cbq,
+    create_paraseq_reader, format_bp, is_empty_input_error, is_special_input_path, open_cbq,
 };
 use crate::index::{FixedRapidHasher, IndexStorage, RapidHashSet};
 use crate::index_format::{
@@ -576,10 +576,10 @@ pub fn build(config: &BuildConfig) -> Result<()> {
 
     let stats = global_stats.into_inner();
     info!(
-        "Indexed {} minimizers from {} record(s) ({}bp)",
+        "Indexed {} minimizers from {} record(s) ({})",
         all_minimizers.len(),
         stats.total_seqs,
-        stats.total_bp
+        format_bp(stats.total_bp as f64)
     );
 
     let header = IndexHeader::new(config.kmer_length, config.window_size);
@@ -652,7 +652,10 @@ struct DiffIndexProcessor<'a> {
     /// Index being subtracted from. Read-only while streaming, so every thread probes
     /// it without locking. Removal takes one pass after streaming.
     first: &'a IndexStorage,
+    /// Paired CBQ input, mates probed as separate records
+    paired: bool,
     // Local buffers
+    seq: Vec<u8>,
     minimizers: Minimizers,
     local_stats: IndexStats,
     /// Hits seen by this thread since the last batch. Bounded by `first`, and usually a
@@ -663,16 +666,16 @@ struct DiffIndexProcessor<'a> {
     global_hits: Arc<Mutex<HitSet>>,
 }
 
-impl<Rf: Record> ParallelProcessor<Rf> for DiffIndexProcessor<'_> {
-    fn process_record(&mut self, record: Rf) -> paraseq::Result<()> {
-        let seq = record.seq();
+impl DiffIndexProcessor<'_> {
+    /// Record hits in one sequence, probing `first` lock-free
+    fn probe(&mut self, seq: &[u8]) {
         self.local_stats.total_seqs += 1;
         self.local_stats.total_bp += seq.len() as u64;
 
-        // Dispatch on width once, then probe lock-free, keeping only the hits
+        // Dispatch on width once, keeping only the hits
         match (
             self.first,
-            self.minimizers.compute(&seq),
+            self.minimizers.compute(seq),
             &mut self.local_hits,
         ) {
             (IndexStorage::ExactU64(first), crate::MinimizerVec::U64(vec), HitSet::U64(hits)) => {
@@ -695,75 +698,95 @@ impl<Rf: Record> ParallelProcessor<Rf> for DiffIndexProcessor<'_> {
             }
             _ => unreachable!("minimizer width mismatch between index and sequences"),
         }
-
-        Ok(())
     }
 
-    fn on_batch_complete(&mut self) -> paraseq::Result<()> {
-        // Merge this batch's hits into the global set, holding the lock only for the
-        // hits rather than for every minimizer seen
+    /// Merge this batch's hits and stats into the global state
+    fn flush(&mut self) {
+        // Hold the lock only for the hits rather than for every minimizer seen
         let hits = {
             let mut global = self.global_hits.lock();
             global.drain_from(&mut self.local_hits);
             global.len()
         };
 
-        // Update global stats
-        {
-            let mut stats = self.global_stats.lock();
-            stats.total_seqs += self.local_stats.total_seqs;
-            stats.total_bp += self.local_stats.total_bp;
+        let mut stats = self.global_stats.lock();
+        stats.total_seqs += self.local_stats.total_seqs;
+        stats.total_bp += self.local_stats.total_bp;
 
-            let current_10gb = stats.total_bp / 10_000_000_000;
-            if current_10gb > stats.last_reported {
-                info!(
-                    "Processed {} sequences ({}bp), removed {} minimizers",
-                    stats.total_seqs, stats.total_bp, hits
-                );
-                stats.last_reported = current_10gb;
-            }
-
-            self.local_stats = IndexStats::default();
+        let current_10gb = stats.total_bp / 10_000_000_000;
+        if current_10gb > stats.last_reported {
+            info!(
+                "Processed {} sequences ({}bp), removed {} minimizers",
+                stats.total_seqs, stats.total_bp, hits
+            );
+            stats.last_reported = current_10gb;
         }
 
+        self.local_stats = IndexStats::default();
+    }
+}
+
+impl<Rf: Record> ParallelProcessor<Rf> for DiffIndexProcessor<'_> {
+    fn process_record(&mut self, record: Rf) -> paraseq::Result<()> {
+        self.probe(&record.seq());
+        Ok(())
+    }
+
+    fn on_batch_complete(&mut self) -> paraseq::Result<()> {
+        self.flush();
         Ok(())
     }
 }
 
-/// Subtract streamed FASTX minimizers from the first index.
-fn stream_diff_fastx(
-    fastx_path: &Path,
+impl binseq::ParallelProcessor for DiffIndexProcessor<'_> {
+    fn process_record<R: BinseqRecord>(&mut self, record: R) -> binseq::Result<()> {
+        // Take the buffer so probe can borrow self
+        let mut seq = std::mem::take(&mut self.seq);
+        seq.clear();
+        record.decode_s(&mut seq)?;
+        self.probe(&seq);
+        if self.paired {
+            seq.clear();
+            record.decode_x(&mut seq)?;
+            self.probe(&seq);
+        }
+        self.seq = seq;
+        Ok(())
+    }
+
+    fn on_batch_complete(&mut self) -> binseq::Result<()> {
+        self.flush();
+        Ok(())
+    }
+}
+
+/// Subtract streamed FASTX or CBQ minimizers from the first index.
+fn stream_diff_seqs(
+    path: &Path,
     window_size: u8,
     first_header: &IndexHeader,
     threads: u16,
     first_minimizers: &mut IndexStorage,
 ) -> Result<(usize, usize)> {
-    let path = fastx_path;
     let kmer_length = first_header.kmer_length;
     let minimizers = Minimizers::new(kmer_length, window_size)?;
 
     // w must match or be 1 (w=1 emits every k-mer, for exact masking)
     if window_size != first_header.window_size && window_size != 1 {
         return Err(anyhow::anyhow!(
-            "FASTX w={} must match first index w={} or be 1 (for exact k-mer subtraction)",
+            "Sequence input w={} must match first index w={} or be 1 (for exact k-mer subtraction)",
             window_size,
             first_header.window_size
         ));
     }
 
-    if path.as_os_str() == "-" {
-        info!(
-            "Second index: processing FASTX from stdin (k={}, w={})",
-            kmer_length, window_size
-        );
-    } else {
-        info!(
-            "Second index: processing FASTX from file (k={}, w={})",
-            kmer_length, window_size
-        );
-    }
-
-    let reader = reader_with_inferred_batch_size(path)?;
+    let cbq = open_cbq(path)?;
+    let source = match (&cbq, path.as_os_str() == "-") {
+        (Some(_), _) => "CBQ file",
+        (None, true) => "FASTX stdin",
+        (None, false) => "FASTX file",
+    };
+    info!("Second index: processing {source} (k={kmer_length}, w={window_size})");
 
     // Read only index while streaming - remove minimizers in single final op
     let global_stats = Arc::new(Mutex::new(IndexStats::default()));
@@ -772,6 +795,8 @@ fn stream_diff_fastx(
 
     let mut processor = DiffIndexProcessor {
         first: first_minimizers,
+        paired: cbq.as_ref().is_some_and(|r| r.is_paired()),
+        seq: vec![],
         minimizers,
         local_stats: IndexStats::default(),
         local_hits: HitSet::empty_like(first_minimizers),
@@ -779,19 +804,29 @@ fn stream_diff_fastx(
         global_hits: global_hits.clone(),
     };
 
-    reader.process_parallel(&mut processor, threads as usize)?;
-    drop(processor);
+    match cbq {
+        // binseq's parallel reader rejects an empty record range
+        Some(reader) if reader.num_records() > 0 => {
+            reader.process_parallel(processor, threads as usize)?
+        }
+        Some(_) => drop(processor),
+        None => {
+            let reader = reader_with_inferred_batch_size(path)?;
+            reader.process_parallel(&mut processor, threads as usize)?;
+            drop(processor);
+        }
+    }
 
     let stats = global_stats.lock().clone();
     global_hits.lock().remove_from(first_minimizers);
 
     let elapsed = start_time.elapsed();
     info!(
-        "Processed {} sequences ({}bp) from FASTX file in {:.2?} ({:.1} Mbp/s)",
+        "Processed {} sequences ({}) from {source} in {:.2?} ({}/s)",
         stats.total_seqs,
-        stats.total_bp,
+        format_bp(stats.total_bp as f64),
         elapsed,
-        stats.total_bp as f64 / elapsed.as_secs_f64() / 1_000_000.0
+        format_bp(stats.total_bp as f64 / elapsed.as_secs_f64())
     );
 
     Ok((stats.total_seqs as usize, stats.total_bp as usize))
@@ -839,7 +874,7 @@ pub fn diff(
         }
         first_minimizers.remove_all(&second_minimizers);
     } else {
-        stream_diff_fastx(
+        stream_diff_seqs(
             second,
             window_size.unwrap_or(header.window_size),
             &header,

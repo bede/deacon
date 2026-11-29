@@ -418,9 +418,9 @@ fn test_index_build_w1_exact_kmers() {
     );
 }
 
-// Paired CBQ mates are indexed as separate records
+// Paired CBQ mates are indexed and subtracted as separate records
 #[test]
-fn test_index_build_paired_cbq_indexes_both_mates() {
+fn test_index_build_and_diff_paired_cbq_use_both_mates() {
     let temp_dir = tempdir().unwrap();
     let dir = temp_dir.path();
     let (seq1, seq2) = DIVERSE_SEQ.split_at(DIVERSE_SEQ.len() / 2);
@@ -456,6 +456,26 @@ fn test_index_build_paired_cbq_indexes_both_mates() {
     fs::copy(&cbq, &cba).unwrap();
     build_index(&cba, &cba_idx);
     assert_eq!(fs::read(&cba_idx).unwrap(), fs::read(&both_idx).unwrap());
+
+    // Diff subtracts both mates of paired CBQ, matching the concatenated FASTQ
+    let (full_fa, full_idx) = (dir.join("full.fa"), dir.join("full.bin"));
+    create_diverse_fasta(&full_fa);
+    build_index(&full_fa, &full_idx);
+    let diff = |second: &Path, out: &Path| {
+        cargo::cargo_bin_cmd!("deacon")
+            .args(["index", "diff"])
+            .arg(&full_idx)
+            .arg(second)
+            .arg("-o")
+            .arg(out)
+            .assert()
+            .success();
+        fs::read(out).unwrap()
+    };
+    let both_diff = diff(&both, &dir.join("both-diff.bin"));
+    assert_eq!(diff(&cbq, &dir.join("cbq-diff.bin")), both_diff);
+    assert_eq!(diff(&cba, &dir.join("cba-diff.bin")), both_diff);
+    assert_ne!(diff(&r1, &dir.join("r1-diff.bin")), both_diff);
 }
 
 // Sniffing must not consume pipe input.

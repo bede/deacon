@@ -93,11 +93,11 @@ enum IndexCommand {
         #[arg(required = true)]
         first: PathBuf,
 
-        /// Second index or FASTX path (- for FASTX stdin)
+        /// Second index, FASTX or CBQ path (- for FASTX stdin)
         #[arg(required = true)]
         second: PathBuf,
 
-        /// Window size for FASTX input (defaults to the first index, w=1 uses every k-mer)
+        /// Window size for FASTX/CBQ input (defaults to the first index, w=1 uses every k-mer)
         #[arg(short = 'w', long = "window-size")]
         window_size: Option<u8>,
 

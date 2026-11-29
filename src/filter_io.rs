@@ -954,8 +954,8 @@ fn open_cbq_output(path: &std::path::Path) -> Result<File> {
     File::create(path).with_context(|| format!("Failed to create output file: {}", path.display()))
 }
 
-/// Format a bp count with one decimal place regardless of scale (bp/kbp/Mbp/Gbp)
-fn format_bp_progress(bp: f64) -> String {
+/// Format a bp count with one decimal place above 1 kbp (bp/kbp/Mbp/Gbp)
+pub(crate) fn format_bp(bp: f64) -> String {
     if bp >= 1_000_000_000.0 {
         format!("{:.1} Gbp", bp / 1_000_000_000.0)
     } else if bp >= 1_000_000.0 {
@@ -1126,9 +1126,9 @@ impl FilterProcessor {
 
             spinner.lock().set_message(format!(
                 "Processed {} ({}/s), retained {} ({:.3}%)",
-                format_bp_progress(stats.total_bp as f64),
-                format_bp_progress(bp_per_sec),
-                format_bp_progress(stats.output_bp as f64),
+                format_bp(stats.total_bp as f64),
+                format_bp(bp_per_sec),
+                format_bp(stats.output_bp as f64),
                 output_bp_proportion * 100.0,
             ));
         }
@@ -1693,9 +1693,9 @@ pub fn filter_files(
     );
     info!(
         "Processed {} in {:.2?} ({}/s)",
-        format_bp_progress(total_bp as f64),
+        format_bp(total_bp as f64),
         filtering_time,
-        format_bp_progress(bp_per_sec)
+        format_bp(bp_per_sec)
     );
 
     let summary = FilterSummary {
