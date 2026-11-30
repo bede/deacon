@@ -1037,6 +1037,7 @@ pub struct FilterSummary {
     pub rename: bool,
     pub ordered: bool,
     pub check_pairs: bool,
+    pub threads: usize,
     pub seqs_in: u64,
     pub seqs_out: u64,
     pub seqs_out_proportion: f64,
@@ -1723,6 +1724,7 @@ pub fn filter_files(
         rename: config.rename,
         ordered: config.ordered,
         check_pairs: config.check_pairs,
+        threads: total_threads,
         seqs_in: total_seqs,
         seqs_out: output_seqs,
         seqs_out_proportion: output_seq_proportion,
@@ -1886,6 +1888,7 @@ mod tests {
             rename: false,
             ordered: false,
             check_pairs: false,
+            threads: 4,
             seqs_in: 100,
             seqs_out: 90,
             seqs_out_proportion: 0.9,
@@ -1907,6 +1910,7 @@ mod tests {
         let parsed: FilterSummary = serde_json::from_str(&json).unwrap();
 
         assert_eq!(parsed.version, "deacon 0.1.0");
+        assert_eq!(parsed.threads, 4);
         assert_eq!(parsed.seqs_in, 100);
         assert_eq!(parsed.seqs_removed_proportion, 0.1);
         assert_eq!(parsed.seqs_out_proportion, 0.9);

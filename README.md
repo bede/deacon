@@ -77,7 +77,7 @@ deacon filter amr-genes.idx AllTheBacteria.fa.zst > hits.fa
 ```
 
 > [!TIP]
-> If filtering a large sequence collection repeatedly, consider encoding it as Binseq CBQ/CBA for dramatically improved search throughput. Since `0.20.0`, Deacon can do this itself with `deacon filter -d - seqs.fa -o seqs.cba`.
+> If filtering a large sequence collection repeatedly, consider encoding as Binseq CBQ/CBA for much improved search throughput. Since `0.20.0`, Deacon can do this itself with `deacon filter - seqs.fa -o seqs.cba`.
 
 ## Prebuilt indexes
 
@@ -256,7 +256,7 @@ Options:
       --interleaved
           Treat INPUT as interleaved paired records from single file or stdin
       --ordered
-          Preserve input record ordering (deterministic, slightly slower)
+          Preserve input record ordering (deterministic)
       --check-pairs
           Validate paired record names (Illumina CASAVA or /1 /2 suffixes)
       --debug <PATH>
@@ -332,6 +332,7 @@ Use `-s summary.json` to save detailed filtering statistics:
   "rename": false,
   "ordered": false,
   "check_pairs": false,
+  "threads": 8,
   "seqs_in": 37500,
   "seqs_out": 454,
   "seqs_out_proportion": 0.012106666666666667,

@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Instant;
-use tracing::{Level, warn};
+use tracing::{Level, info, warn};
 
 #[derive(Parser, Serialize, Deserialize)]
 #[command(author, version, about, long_about = None)]
@@ -178,7 +178,7 @@ enum IndexCommand {
 
 #[derive(Args, Serialize, Deserialize)]
 struct FilterArgs {
-    /// Path to minimizer index file (- for none, matching no records)
+    /// Path to minimizer index file (- for none, passing all records)
     index: PathBuf,
 
     /// FASTX/CBQ input path (- for stdin)
@@ -256,7 +256,7 @@ struct FilterArgs {
     )]
     interleaved: bool,
 
-    /// Preserve input record ordering (deterministic, slightly slower)
+    /// Preserve input record ordering (deterministic)
     #[arg(long = "ordered", default_value_t = false)]
     ordered: bool,
 
@@ -275,6 +275,12 @@ impl FilterArgs {
         if self.output2.is_some() && self.input2.is_none() && !self.interleaved {
             warn!("Ignoring --output2 without a second input");
         }
+        // Preserve input order with no index
+        let no_index = self.index.as_os_str() == "-";
+        let ordered = self.ordered || no_index;
+        if ordered && !self.ordered {
+            info!("Enabling --ordered without an index");
+        }
         FilterConfig {
             input_path: self.input.clone(),
             input2_path: self.input2.clone(),
@@ -286,12 +292,12 @@ impl FilterArgs {
                 abs_threshold: self.abs_threshold as usize,
                 rel_threshold: self.rel_threshold,
                 prefix_length: self.prefix_length,
-                deplete: self.deplete,
+                deplete: self.deplete || no_index,
             },
             summary_path: self.summary.clone(),
             rename: self.rename,
             discard_quality: self.discard_quality,
-            ordered: self.ordered,
+            ordered,
             threads: self.threads,
             compression_level: self.compression_level,
             cbq_block_size: self.cbq_block_size,

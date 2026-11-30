@@ -3998,7 +3998,8 @@ fn test_filter_without_index_short_circuit() {
     let input = temp_dir.path().join("reads.fastq");
     create_test_fastq(&input);
 
-    // Deplete keeps every record, search keeps none
+    // No index (-) forces deplete mode, so no need for -d
+    let expected = fs::read_to_string(&input).unwrap();
     cargo::cargo_bin_cmd!("deacon")
         .args(["filter", "-d", "-"])
         .arg(&input)
@@ -4006,13 +4007,13 @@ fn test_filter_without_index_short_circuit() {
         .arg(&summary_path)
         .assert()
         .success()
-        .stdout(fs::read_to_string(&input).unwrap());
+        .stdout(expected.clone());
     cargo::cargo_bin_cmd!("deacon")
         .args(["filter", "-"])
         .arg(&input)
         .assert()
         .success()
-        .stdout("");
+        .stdout(expected);
 
     let summary: serde_json::Value =
         serde_json::from_str(&fs::read_to_string(&summary_path).unwrap()).unwrap();
