@@ -1130,16 +1130,17 @@ pub fn intersect(inputs: &[PathBuf], output: Option<&Path>) -> Result<()> {
     // Intersect with remaining indexes
     for (i, path) in inputs.iter().enumerate().skip(1) {
         let (minimizers, _) = load_minimizers_from_path(path)?;
+        let before_count = result_minimizers.len();
 
         // Intersect minimizers (set intersection)
         result_minimizers.intersect(&minimizers);
 
         let expected_count = headers_and_counts[i].1;
         info!(
-            "Index {}: {} minimizers, retained {}, total: {}",
+            "Index {}: {} minimizers, removed {}, retained: {}",
             i + 1,
             expected_count,
-            result_minimizers.len(),
+            before_count - result_minimizers.len(),
             result_minimizers.len()
         );
     }
