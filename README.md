@@ -176,6 +176,45 @@ deacon filter -d --debug hits.tsv panhuman-1.k31w15.idx reads.fq.gz > filt.fq
 >
 > `deacon filter` uses 8 threads by default. Using more threads (e.g.  `--threads 16`) can accelerate filtering given sufficient resources, especially with uncompressed sequences or CBQ/CBA formats, whose processing is not rate limited by decompression. Since version `0.13.0`, Deacon writes gzipped output files (e.g `-o out.fastq.gz`) in parallel, providing particular practical benefit for gzipped paired reads. If output file(s) ending in `.gz` are detected, total `--threads` are allocated 1:1 to compression and filtering tasks respectively. Gzip compression thread allocation can be overriden with `--compression-threads`.
 
+#### Choosing match thresholds
+
+A sequence matches when its number of distinct minimizer hits reaches **both** thresholds, i.e. at least `max(a, ⌈r × minimizers in the sequence⌉)` hits. Which threshold matters depends on read length:
+
+- **Short reads: `-a` decides.** A 150bp read has only around 14 minimizers, so with `-r 0.01` the relative threshold asks for just 1 hit, and the absolute threshold (`-a 2`) applies.
+- **Long reads: `-r` decides.** A 10kb read has around 1,250 minimizers, so `-r 0.01` asks for about 13 hits, which is far more than `-a 2`. With default parameters, `-r` takes over from `-a` once a sequence has more than `a / r` = 200 minimizers, which is around 1.6kbp.
+
+For short reads, choose `-a` from the minimizer *k*-mer length (`K`) and window size (`W`) of the index. `W` counts *k*-mers, so one window spans `K + W − 1` bp (45bp for the panhuman index). Every window keeps at least one of its *k*-mers. A sequence of length `X` contains `N` *k*-mers and `N − W + 1` complete windows. Each selected *k*-mer lies in at most `W` of these windows, so the number of minimizers `M` is bounded by:
+
+$$N = X - K + 1 \qquad \left\lceil \frac{N - W + 1}{W} \right\rceil \le M \le N - W + 1$$
+
+The expected minimizer density is about $\frac{2}{W+1}$ ([Marçais et al. 2017](https://doi.org/10.1093/bioinformatics/btx235)): the first window contributes one minimizer, and each time the window slides by one *k*-mer, a new minimizer is selected with probability about $\frac{2}{W+1}$. So on average a sequence has about
+
+$$E[M] \approx 1 + \frac{2(N - W)}{W+1}$$
+
+minimizers.
+
+To guarantee `a` minimizers, a sequence needs `a` windows that share no *k*-mers. This takes `aW` *k*-mers, so the read must be at least
+
+$$X \ge aW + K - 1$$
+
+bp long. Below this length, the read may have fewer than `a` minimizers, even if it matches the indexed reference exactly. For the panhuman index (`K = 31`, `W = 15`):
+
+| Read length (`X`) | *k*-mers (`N`) | Guaranteed minimizers | Expected minimizers (E[M])     |
+| ----------------: | -------------: | --------------------: | -----------------------------: |
+| 45bp              | 15             | 1                     | 1                              |
+| 50bp              | 20             | 1                     | ~1.6                           |
+| 60bp              | 30             | 2                     | ~2.9                           |
+| 75bp              | 45             | 3                     | ~4.75                          |
+| 100bp             | 70             | 4                     | ~7.9                           |
+| 150bp             | 120            | 8                     | ~14.1                          |
+| 250bp             | 220            | 14                    | ~26.6                          |
+
+With the default `-a 2`, an error-free human read is only guaranteed to have enough minimizers to be flagged if it is at least 2 × 15 + 31 − 1 = **60bp** long. This is why `-a 1` is recommended for 50bp reads (see [Limitations](#limitations)).
+
+Real reads have fewer hits than this, because each sequencing error or variant can remove up to `K` overlapping *k*-mers. Leave room below the guaranteed number: setting `-a` near it means a single mismatch can stop a human read from being flagged.
+
+For paired reads, `-a` applies once to the pair, counting distinct minimizer hits from both mates together. Minimizers are canonical, so where the two mates overlap (fragments shorter than the combined read length), they share minimizers and each one counts only once. A 2×150bp pair is therefore guaranteed 16 minimizers only when its mates do not overlap. If the fragment is 150bp or shorter, both mates read the same bases and the pair is guaranteed only 8, the same as a single 150bp read. To be safe for every fragment length, choose `-a` using the length of a single mate.
+
 ### Indexing
 
 ```bash
