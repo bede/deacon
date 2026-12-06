@@ -11,7 +11,7 @@
 
 Deacon filters DNA sequences in FASTA/Q files and streams using SIMD-accelerated minimizer comparison with query sequence(s), emitting either matching sequences (**search mode**), or sequences without matches (**deplete mode**). Sequences match when they share enough distinct minimizers with the indexed query to exceed chosen absolute and relative thresholds. Query size has little impact on filtering speed, enabling ultrafast search and depletion with gene-, genome- and pangenome-scale queries using a laptop. Deacon filters uncompressed FASTA/Q at **gigabases per second** on recent AMD, Intel (`x86_64`), and Apple `arm64` systems. Built with panhuman host depletion in mind—yet broadly useful for searching large sequence collections—Deacon delivers [leading classification accuracy](https://doi.org/10.1101/2025.06.09.658732) for host depletion and unrivalled speed using 5GB of RAM.
 
-Default parameters are carefully chosen but easily changed. Classification sensitivity, specificity and memory requirements may be tuned by varying *k*-mer length (`-k`), window size (`-w`), absolute match threshold (`-a`) and relative match threshold (`-r`) . Minimizer `k` and `w` are chosen at query index time, while the match thresholds can be chosen at filter time. Matching sequences are those that share enough distinct minimizers with the indexed query to exceed *both* the absolute threshold (`-a`, default 2 shared minimizers) and the relative threshold (`-r`, default 0.01 [1%] shared minimizers). For paired sequences, hits in either mate counts towards a single match threshold for the pair. Deacon reports filtering performance during execution and optionally writes a JSON `--summary` upon completion. Sequences can optionally be renamed using `--rename` for privacy and smaller file sizes. Deacon fully supports stdin/out and natively handles .gz, .zst and .xz compressed fastx IO, as well as BINSEQ CBQ (.cbq & .cba).
+Default parameters are carefully chosen but easily changed. Classification sensitivity, specificity and memory requirements may be tuned by varying *k*-mer length (`-k`), window size (`-w`), absolute match threshold (`-a`) and relative match threshold (`-r`). Minimizer `k` and `w` are chosen at query index time, while the match thresholds can be chosen at filter time. Matching sequences are those that share enough distinct minimizers with the indexed query to exceed *both* the absolute threshold (`-a`, default 2 shared minimizers) and the relative threshold (`-r`, default 0.01 [1%] shared minimizers). For paired sequences, hits in either mate counts towards a single match threshold for the pair. Deacon reports filtering performance during execution and optionally writes a JSON `--summary` upon completion. Sequences can optionally be renamed using `--rename` for privacy and smaller file sizes. Deacon fully supports stdin/out and natively handles .gz, .zst and .xz compressed fastx IO, as well as Binseq CBQ (.cbq & .cba).
 
 Benchmarks for panhuman host depletion of complex microbial metagenomes are described in a [preprint](https://www.biorxiv.org/content/10.1101/2025.06.09.658732v1). Deacon with the `panhuman-1` (*k*=31, w=15) index exhibited the highest balanced accuracy for both long and short simulated reads. Deacon was less specific only than Hostile for short reads.
 
@@ -81,7 +81,7 @@ deacon filter amr-genes.idx AllTheBacteria.fa.zst > hits.fa
 
 ## Prebuilt indexes
 
-Prebuilt pangenome indexes can be downloaded using the links below or  `deacon index fetch <name>`.  These may alternatively be reproduced using workflows in [deacon-indexes](https://github.com/bede/deacon-indexes).
+Prebuilt pangenome indexes can be downloaded using the links below or `deacon index fetch <name>`. These may alternatively be reproduced using workflows in [deacon-indexes](https://github.com/bede/deacon-indexes).
 
 ```bash
 deacon index list                          # List indexes and aliases
@@ -107,7 +107,7 @@ To use a custom index catalogue, set `DEACON_REPOSITORY_URL` to the URL of your 
 
 ### Filtering
 
-The main command `deacon filter` accepts an index path followed by up to two sequence file paths, depending on whether input sequences originate from stdin, a single file, or paired input files. Indexes are built with `deacon index build`.  Paired inputs are supported as either two separate or one interleaved file/stream when using `--interleaved`, and may be written either to separate paired output files or one interleaved file. For paired sequences, distinct minimizer hits originating from either mate are counted. Paired read headers can be validated using `--check-pairs`. By default, input sequences must meet both an absolute threshold of 2 minimizer hits (`-a 2`) and a relative threshold of 1% of minimizers (`-r 0.01`) to pass the filter. Filtering can be inverted for e.g. host depletion using the `--deplete` (`-d`) flag. Gzip, Zstandard, and xz compressed FASTX inputs are detected automatically, including from stdin, while compressed outputs are chosen by file extension. Single and paired [BINSEQ](https://www.biorxiv.org/content/10.1101/2025.04.08.647863v2) CBQ files are natively supported for both input and output. CBQ input is detected by content rather than file extension, while a `.cbq` output path writes CBQ, and a `.cba` output path writes CBQ without quality.
+The main command `deacon filter` accepts an index path followed by up to two sequence file paths, depending on whether input sequences originate from stdin, a single file, or paired input files. Indexes are built with `deacon index build`. Paired inputs are supported as either two separate or one interleaved file/stream when using `--interleaved`, and may be written either to separate paired output files or one interleaved file. For paired sequences, distinct minimizer hits originating from either mate are counted. Paired read headers can be validated using `--check-pairs`. By default, input sequences must meet both an absolute threshold of 2 minimizer hits (`-a 2`) and a relative threshold of 1% of minimizers (`-r 0.01`) to pass the filter. Filtering can be inverted for e.g. host depletion using the `--deplete` (`-d`) flag. Gzip, Zstandard, and xz compressed FASTX inputs are detected automatically, including from stdin, while compressed outputs are chosen by file extension. Single and paired [Binseq](https://www.biorxiv.org/content/10.1101/2025.04.08.647863v2) CBQ files are natively supported for both input and output. CBQ input is detected by content rather than file extension, while a `.cbq` output path writes CBQ, and a `.cba` output path writes CBQ without quality.
 
 #### Examples
 
@@ -151,7 +151,7 @@ cat r12.fq.gz | deacon filter -d panhuman-1.k31w15.idx - - > filt12.fq
 # Save summary JSON
 deacon filter -d panhuman-1.k31w15.idx reads.fq.gz -o filt.fq.gz -s summary.json
 
-# BINSEQ CBQ input and output; paired records are stored in one file
+# Binseq CBQ input and output; paired records are stored in one file
 deacon filter -d panhuman-1.k31w15.idx reads.fq.gz -o filt.cbq
 deacon filter -d panhuman-1.k31w15.idx r1.fq.gz r2.fq.gz -o filt12.cbq
 deacon filter -d panhuman-1.k31w15.idx filt12.cbq -o filt12.fq.gz
@@ -162,9 +162,6 @@ deacon filter -d panhuman-1.k31w15.idx reads.fq.gz -o filt.cba
 # Replace read headers with incrementing integers
 deacon filter -d -R panhuman-1.k31w15.idx reads.fq.gz > filt.fq
 
-# Only look for minimizer hits inside the first 1000bp per record
-deacon filter -d -p 1000 panhuman-1.k31w15.idx reads.fq.gz > filt.fq
-
 # Output FASTA regardless of input format (discards quality scores)
 deacon filter -d --discard-quality panhuman-1.k31w15.idx reads.fq.gz > filt.fa
 
@@ -174,32 +171,33 @@ deacon filter -d --debug hits.tsv panhuman-1.k31w15.idx reads.fq.gz > filt.fq
 
 > [!NOTE]
 >
-> `deacon filter` uses 8 threads by default. Using more threads (e.g.  `--threads 16`) can accelerate filtering given sufficient resources, especially with uncompressed sequences or CBQ/CBA formats, whose processing is not rate limited by decompression. Since version `0.13.0`, Deacon writes gzipped output files (e.g `-o out.fastq.gz`) in parallel, providing particular practical benefit for gzipped paired reads. If output file(s) ending in `.gz` are detected, total `--threads` are allocated 1:1 to compression and filtering tasks respectively. Gzip compression thread allocation can be overriden with `--compression-threads`.
+> `deacon filter` uses 8 threads by default – usually plenty for gzip'd FASTX where decompression is rate-limiting. Using more `--threads` may accelerate filtering given uncompressed FASTA/Q or CBQ/CBA sequences and fast SSD. Since version `0.13.0`, Deacon writes gzipped output files (e.g `-o out.fastq.gz`) in parallel, providing particular benefit for gzip'd paired reads. If output file(s) ending in `.gz` are detected, total `--threads` are automatically allocated 1:1 between filtering and compressing output. Gzip compression thread allocation can be overridden with `--compression-threads`. For best performance, use sequences in CBA/CBQ (Binseq) format, FASTX.zst (Zstandard) or uncompressed FASTX. If stuck with gzip but have many CPU cores, the speculative RapidGzip decompressor may be piped into Deacon for best performance, e.g. `rapidgzip -dc seqs.fa.gz | deacon filter …`
 
 #### Choosing match thresholds
 
-A sequence matches when its number of distinct minimizer hits reaches **both** thresholds, i.e. at least `max(a, ⌈r × minimizers in the sequence⌉)` hits. Which threshold matters depends on read length:
+Deacon's default match thresholds (`-a 2 -r 0.01`) maximise balanced accuracy for simulated 2x150bp Illumina and ~1kbp median ONT reads representing human and complex bacterial+viral genomes respectively. Some users may wish to change these parameters.
 
-- **Short reads: `-a` decides.** A 150bp read has only around 14 minimizers, so with `-r 0.01` the relative threshold asks for just 1 hit, and the absolute threshold (`-a 2`) applies.
-- **Long reads: `-r` decides.** A 10kb read has around 1,250 minimizers, so `-r 0.01` asks for about 13 hits, which is far more than `-a 2`. With default parameters, `-r` takes over from `-a` once a sequence has more than `a / r` = 200 minimizers, which is around 1.6kbp.
 
-For short reads, choose `-a` from the minimizer *k*-mer length (`K`) and window size (`W`) of the index. `W` counts *k*-mers, so one window spans `K + W − 1` bp (45bp for the panhuman index). Every window keeps at least one of its *k*-mers. A sequence of length `X` contains `N` *k*-mers and `N − W + 1` complete windows. Each selected *k*-mer lies in at most `W` of these windows, so the number of minimizers `M` is bounded by:
+> [!NOTE]
+>
+> Classification accuracy deteriorates for very short reads, so if classifying old 50bp Illumina reads for instance, using `--abs-threshold 1` (`-a 1`) is strongly recommended.
 
-$$N = X - K + 1 \qquad \left\lceil \frac{N - W + 1}{W} \right\rceil \le M \le N - W + 1$$
+A sequence (or sequence pair) matches when its distinct minimizer count exceeds **both** absolute and relative thresholds, i.e. at least max(*a*, ⌈*r* × minimizers in the sequence⌉) hits. Which threshold matters depends on read length:
 
-The expected minimizer density is about $\frac{2}{W+1}$ ([Marçais et al. 2017](https://doi.org/10.1093/bioinformatics/btx235)): the first window contributes one minimizer, and each time the window slides by one *k*-mer, a new minimizer is selected with probability about $\frac{2}{W+1}$. So on average a sequence has about
+- **Absolute threshold (`-a`) governs short sequence classification**. A 150bp sequence has only median 14 minimizers (28 per pair) at *k*=31, *w*=15, so the `-r 0.01` relative threshold requires just 1 hit, meaning classification is driven by the absolute hit threshold (default `-a 2`). Using `-a 1` increases sensitivity but can increase false positive classifications.
+- **Relative threshold (`-r`) governs long sequence classification**. At *k*=31, *w*=15, a 10kbp read has ~1,250 minimizers, so with `-r 0.01` about 13 minimizer hits are needed, far exceeding `-a 2`. With default parameters, `-r` takes over from `-a` once a sequence has more than *a*/*r* = 200 minimizers, around 1.6kbp.
 
-$$E[M] \approx 1 + \frac{2(N - W)}{W+1}$$
+Expected minimizer density is about $\frac{2}{w+1}$ ([Marçais et al. 2017](https://doi.org/10.1093/bioinformatics/btx235)). The first window contributes one minimizer, and each time the window slides by one *k*-mer, a new minimizer is selected with probability of about $\frac{2}{w+1}$. A sequence therefore typically has
 
-minimizers.
+$$E[M] \approx 1 + \frac{2(N - w)}{w+1}$$
 
-To guarantee `a` minimizers, a sequence needs `a` windows that share no *k*-mers. This takes `aW` *k*-mers, so the read must be at least
+minimizers. To guarantee $a$ minimizers (before deduplication), a sequence needs $a$ windows sharing no *k*-mers. This requires $aw$ *k*-mers, meaning the read must be at least
 
-$$X \ge aW + K - 1$$
+$$X \ge aw + k - 1$$
 
-bp long. Below this length, the read may have fewer than `a` minimizers, even if it matches the indexed reference exactly. For the panhuman index (`K = 31`, `W = 15`):
+bp long. Below this length, the read may have fewer than $a$ minimizers even if it matches the indexed reference. For panhuman-1 ($k$=31, $w$=15):
 
-| Read length (`X`) | *k*-mers (`N`) | Guaranteed minimizers | Expected minimizers (E[M])     |
+| Read length (*X*)   | *k*-mers (*N*)  | Guaranteed minimizers | Expected minimizers (*E*[*M*]) |
 | ----------------: | -------------: | --------------------: | -----------------------------: |
 | 45bp              | 15             | 1                     | 1                              |
 | 50bp              | 20             | 1                     | ~1.6                           |
@@ -209,9 +207,7 @@ bp long. Below this length, the read may have fewer than `a` minimizers, even if
 | 150bp             | 120            | 8                     | ~14.1                          |
 | 250bp             | 220            | 14                    | ~26.6                          |
 
-With the default `-a 2`, an error-free human read is only guaranteed to have enough minimizers to be flagged if it is at least 2 × 15 + 31 − 1 = **60bp** long. This is why `-a 1` is recommended for 50bp reads (see [Limitations](#limitations)).
-
-Real reads have fewer hits than this, because each sequencing error or variant can remove up to `K` overlapping *k*-mers. Leave room below the guaranteed number: setting `-a` near it means a single mismatch can stop a human read from being flagged.
+With default `-a 2`, an error-free read matching the index is only guaranteed to have enough minimizers to match if it is at least 2 × 15 + 31 − 1 = **60bp** long. Given that real reads often contain fewer hits due to variation and error, headroom should be left between the absolute threshold and guaranteed number of minimizers in the table above. **Configuring `-a 1` is therefore advised for sequences below 100bp in length** (see [Limitations](#limitations)).
 
 For paired reads, `-a` applies once to the pair, counting distinct minimizer hits from both mates together. Minimizers are canonical, so where the two mates overlap (fragments shorter than the combined read length), they share minimizers and each one counts only once. A 2×150bp pair is therefore guaranteed 16 minimizers only when its mates do not overlap. If the fragment is 150bp or shorter, both mates read the same bases and the pair is guaranteed only 8, the same as a single 150bp read. To be safe for every fragment length, choose `-a` using the length of a single mate.
 
@@ -225,7 +221,7 @@ deacon index build genome.fa.gz > genome.idx
 zcat *.fa.gz | deacon index build - > genomes.idx
 ```
 
-`deacon index build` accepts a FASTA/FASTQ or CBQ file, or a FASTA/FASTQ stdin stream (`-`), enabling convenient indexing of compressed sequences in one or many files with a single step. Indexing a human genome takes a few seconds. Indexing uses 2-4x as much RAM as filtering. For indexing large collections approaching terabase scale—such as mammalian pangenomes—it may be practical to index genomes individually in parallel and later combine them using the `deacon index union` set operation, described below.
+`deacon index build` accepts a FASTA/FASTQ or CBQ file, or a FASTA/FASTQ stdin stream (`-`), enabling convenient indexing of compressed sequences in one or many files with a single step. Indexing uses 2-4x as much RAM as filtering. For indexing large collections approaching terabase scale—such as mammalian pangenomes—it may be practical to index genomes individually in parallel and later combine them using the `deacon index union` set operation, described below.
 
 > [!NOTE]
 >
@@ -414,7 +410,7 @@ deacon --use-server server stop
 
 ## Python bindings
 
-Since `0.16.0`, Deacon can also be used as a [Python package distributed via PyPI](https://pypi.org/project/deacon/). Like server mode, this enables multihreaded filtering with index reuse. Refer to the [Python readme](https://github.com/bede/deacon/blob/main/deacon-py/python/README.md) for more information.
+Since `0.16.0`, Deacon can also be used as a [Python package distributed via PyPI](https://pypi.org/project/deacon/). Like server mode, this enables low-latency multithreaded filtering of individual files without reloading the index each time. Refer to the [Python readme](https://github.com/bede/deacon/blob/main/deacon-py/python/README.md) for more information.
 
 ## Workflow manager integration
 
@@ -426,12 +422,6 @@ Since `0.16.0`, Deacon can also be used as a [Python package distributed via PyP
 ### Galaxy
 
 - Tool Shed suite [`suite_deacon`](https://toolshed.g2.bx.psu.edu/view/iuc/suite_deacon), installable into any Galaxy instance
-
-## Limitations
-
-Deacon is benchmarked using both long reads and 2x150bp short reads. Classification accuracy deteriorates with very short reads however – if classifying old 50bp Illumina reads for instance, using `--abs-threshold 1` (`-a 1`) is strongly recommended.
-
-
 
 ## Citation
 
